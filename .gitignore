@@ -15,6 +15,11 @@
 
 # next.js
 /.next/
+.next-e2e/
+.next-asset-integration-v2-build/
+.next-asset-integration-v1-1-build/
+.next-asset-integration-build/
+.next-asset-integration-preview/
 /out/
 
 # production
@@ -32,6 +37,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -39,3 +45,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# generated Prisma Client
+/src/generated/prisma
+# Local authentication and visual audit artifacts
+/.next-auth-audit/
+/audit-evidence/

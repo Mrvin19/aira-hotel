@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="100" viewBox="0 0 340 100" fill="none">
+  <g stroke="#0f5c45" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+    <path d="M12 88 42.8 22.4c1.8-4 5.7-4 7.5 0L81 88"/>
+  </g>
+  <path d="M25 59c9.1-1.6 15.1-6.3 21.5-16.8 6.7 9.4 14.1 13.6 26.4 11.6" stroke="#f28c28" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text x="105" y="57" fill="#0f5c45" font-family="'Cormorant Garamond', Georgia, 'Times New Roman', serif" font-size="50" font-weight="500" letter-spacing=".5">AIRA</text>
+  <path d="M172 70h24m45 0h32" stroke="#0f5c45" stroke-width=".8"/>
+  <text x="219" y="73" fill="#0f5c45" font-family="Manrope, Arial, sans-serif" font-size="8" font-weight="700" letter-spacing="2.6" text-anchor="middle">HOTEL</text>
+  <text x="107" y="91" fill="#0f5c45" font-family="Manrope, Arial, sans-serif" font-size="8.5" font-weight="500" letter-spacing="1.25">Stay in Balance.</text>
+</svg>

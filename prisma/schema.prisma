@@ -1,0 +1,790 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum StaffRole {
+  ADMIN
+  MANAGER
+  FRONT_DESK
+  HOUSEKEEPING
+}
+
+enum ReservationChannel {
+  WEBSITE
+  WALK_IN
+  PHONE
+}
+
+enum ReservationStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+  CHECKED_IN
+  CHECKED_OUT
+}
+
+enum RoomOperationalStatus {
+  READY
+  OCCUPIED
+  BLOCKED
+  OUT_OF_SERVICE
+}
+
+enum RoomHousekeepingStatus {
+  CLEAN
+  DIRTY
+  IN_PROGRESS
+  INSPECTED
+}
+
+enum MaintenanceStatus {
+  NONE
+  REPORTED
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum HousekeepingTaskStatus {
+  DIRTY
+  IN_PROGRESS
+  CLEAN
+  INSPECTED
+  RECLEAN_REQUIRED
+}
+
+enum MaintenancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum RoomAssignmentAction {
+  ASSIGNED
+  REASSIGNED
+  RELEASED
+}
+
+enum PaymentProvider {
+  MIDTRANS
+  MANUAL
+}
+
+enum PaymentMethod {
+  MIDTRANS_SNAP
+  CASH
+  BANK_TRANSFER
+  QRIS_MANUAL
+}
+
+enum PaymentPreference {
+  CASH
+  BANK_TRANSFER
+  QRIS_MANUAL
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  EXPIRED
+  CANCELLED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum PaymentAttemptStatus {
+  CREATED
+  PENDING
+  SETTLEMENT
+  EXPIRED
+  FAILED
+  CANCELLED
+}
+
+enum PaymentWebhookStatus {
+  RECEIVED
+  DUPLICATE
+  IGNORED
+  PROCESSED
+  FAILED
+}
+
+enum RefundStatus {
+  REQUESTED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum GuestOtpPurpose {
+  BOOKING_LOOKUP
+  CANCELLATION
+  CHECKOUT
+}
+
+enum GuestFolioStatus {
+  OPEN
+  CLOSED
+  VOID
+}
+
+enum GuestFolioChargeType {
+  ROOM
+  ADDITIONAL_BREAKFAST
+  ADDITIONAL_SERVICE
+  ADJUSTMENT
+}
+
+enum GuestFolioChargeStatus {
+  POSTED
+  VOID
+}
+
+enum CancellationStatus {
+  PENDING_REVIEW
+  APPROVED
+  DENIED
+  CANCELLED
+}
+
+enum CancellationDecision {
+  NOT_REVIEWED
+  FULL_REFUND_ELIGIBLE
+  NO_REFUND
+  EXACTLY_24_HOURS
+  NO_SHOW_MANUAL_REVIEW
+  MANUAL_REVIEW
+}
+
+model User {
+  id            String        @id
+  name          String
+  email         String        @unique
+  emailVerified Boolean       @default(false)
+  image         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  accounts      Account[]
+  sessions      Session[]
+  staffProfile  StaffProfile?
+  reservations  Reservation[] @relation("ReservationCreator")
+
+  @@map("user")
+}
+
+model StaffProfile {
+  userId    String    @id
+  role      StaffRole
+  isActive  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@map("staff_profile")
+}
+
+model StaffAuditLog {
+  id           String    @id @default(cuid())
+  actorUserId  String
+  targetUserId String
+  action       String
+  role         StaffRole
+  isActive     Boolean
+  createdAt    DateTime  @default(now())
+
+  @@index([actorUserId, createdAt])
+  @@index([targetUserId, createdAt])
+  @@map("staff_audit_log")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @db.Text
+  refreshToken          String?   @db.Text
+  idToken               String?   @db.Text
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?   @db.Text
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String   @db.Text
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model RoomType {
+  id                       String                    @id @db.VarChar(191)
+  slug                     String                    @unique @db.VarChar(64)
+  name                     String                    @db.VarChar(100)
+  baseInventory            Int
+  pricePerNight            BigInt
+  maxGuests                Int
+  breakfastIncludedFor     Int                       @default(0)
+  additionalBreakfastPrice BigInt?
+  isActive                 Boolean                   @default(true)
+  rooms                    Room[]
+  reservations             ReservationRoom[]
+  nightCapacities          RoomTypeNightCapacity[]
+  nightAllocations         RoomTypeNightAllocation[]
+  nightBlocks              RoomNightBlock[]
+
+  @@map("room_types")
+}
+
+model Room {
+  id                 String                  @id @default(cuid()) @db.VarChar(191)
+  roomNumber         String                  @unique @db.VarChar(32)
+  floor              Int                     @default(0)
+  roomTypeId         String?                 @db.VarChar(191)
+  isActive           Boolean                 @default(true)
+  isOperationalReady Boolean                 @default(false)
+  operationalStatus  RoomOperationalStatus   @default(BLOCKED)
+  housekeepingStatus RoomHousekeepingStatus  @default(DIRTY)
+  maintenanceStatus  MaintenanceStatus       @default(NONE)
+  roomType           RoomType?               @relation(fields: [roomTypeId], references: [id], onDelete: SetNull)
+  reservations       ReservationRoom[]
+  nightBlocks        RoomNightBlock[]
+  statusHistory      RoomStatusHistory[]
+  assignmentHistory  RoomAssignmentHistory[]
+  housekeepingTasks  HousekeepingTask[]
+  maintenanceReports MaintenanceReport[]
+
+  @@index([roomTypeId, isActive])
+  @@map("rooms")
+}
+
+model Reservation {
+  id              String                @id @default(cuid()) @db.VarChar(191)
+  reference       String                @unique @db.VarChar(24)
+  idempotencyKey  String?               @unique @db.VarChar(64)
+  channel         ReservationChannel
+  status          ReservationStatus     @default(PENDING_PAYMENT)
+  paymentPreference PaymentPreference?
+  checkIn         DateTime              @db.Date
+  checkOut        DateTime              @db.Date
+  nights          Int
+  holdExpiresAt   DateTime?             @db.DateTime(3)
+  currency        String                @default("IDR") @db.VarChar(3)
+  totalAmount     BigInt
+  createdByUserId String?               @db.VarChar(191)
+  createdAt       DateTime              @default(now()) @db.DateTime(3)
+  updatedAt       DateTime              @updatedAt @db.DateTime(3)
+  createdBy       User?                 @relation("ReservationCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  rooms           ReservationRoom[]
+  auditLogs       ReservationAuditLog[]
+  payment         Payment?
+  refunds         Refund[]
+  otpChallenges   GuestOtpChallenge[]
+  guestSessions   GuestAccessSession[]
+  cancellations   CancellationRequest[]
+  stayRecord      StayRecord?
+  folio           GuestFolio?
+
+  @@index([status, holdExpiresAt])
+  @@index([checkIn, checkOut])
+  @@index([createdAt])
+  @@map("reservations")
+}
+
+model ReservationRoom {
+  id                   String                    @id @default(cuid()) @db.VarChar(191)
+  reservationId        String                    @db.VarChar(191)
+  roomTypeId           String                    @db.VarChar(191)
+  assignedRoomId       String?                   @db.VarChar(191)
+  roomTypeName         String                    @db.VarChar(100)
+  guestCount           Int
+  nightlyRate          BigInt
+  subtotal             BigInt
+  breakfastIncludedFor Int
+  reservation          Reservation               @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  roomType             RoomType                  @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+  assignedRoom         Room?                     @relation(fields: [assignedRoomId], references: [id], onDelete: SetNull)
+  guests               ReservationRoomGuest[]
+  nightAllocations     RoomTypeNightAllocation[]
+  assignmentHistory    RoomAssignmentHistory[]
+
+  @@index([reservationId])
+  @@index([roomTypeId, assignedRoomId])
+  @@map("reservation_rooms")
+}
+
+model ReservationRoomGuest {
+  id                String          @id @default(cuid()) @db.VarChar(191)
+  reservationRoomId String          @db.VarChar(191)
+  name              String          @db.VarChar(100)
+  email             String?         @db.VarChar(254)
+  phone             String?         @db.VarChar(32)
+  isPrimary         Boolean         @default(false)
+  reservationRoom   ReservationRoom @relation(fields: [reservationRoomId], references: [id], onDelete: Cascade)
+
+  @@index([reservationRoomId, isPrimary])
+  @@map("reservation_room_guests")
+}
+
+model RoomTypeNightCapacity {
+  id            String   @id @default(cuid()) @db.VarChar(191)
+  roomTypeId    String   @db.VarChar(191)
+  stayDate      DateTime @db.Date
+  capacityUnits Int
+  blockedUnits  Int      @default(0)
+  reservedUnits Int      @default(0)
+  roomType      RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([roomTypeId, stayDate])
+  @@index([stayDate])
+  @@map("room_type_night_capacity")
+}
+
+model RoomTypeNightAllocation {
+  id                String          @id @default(cuid()) @db.VarChar(191)
+  reservationRoomId String          @db.VarChar(191)
+  roomTypeId        String          @db.VarChar(191)
+  stayDate          DateTime        @db.Date
+  nightlyRate       BigInt
+  releasedAt        DateTime?       @db.DateTime(3)
+  reservationRoom   ReservationRoom @relation(fields: [reservationRoomId], references: [id], onDelete: Cascade)
+  roomType          RoomType        @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([reservationRoomId, stayDate])
+  @@index([roomTypeId, stayDate, releasedAt])
+  @@map("room_type_night_allocations")
+}
+
+model RoomNightBlock {
+  id         String   @id @default(cuid()) @db.VarChar(191)
+  roomId     String   @db.VarChar(191)
+  roomTypeId String   @db.VarChar(191)
+  stayDate   DateTime @db.Date
+  reason     String   @db.VarChar(120)
+  createdAt  DateTime @default(now()) @db.DateTime(3)
+  room       Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  roomType   RoomType @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([roomId, stayDate])
+  @@index([roomTypeId, stayDate])
+  @@map("room_night_blocks")
+}
+
+model ReservationAuditLog {
+  id            String             @id @default(cuid()) @db.VarChar(191)
+  reservationId String             @db.VarChar(191)
+  actorUserId   String?            @db.VarChar(191)
+  action        String             @db.VarChar(64)
+  fromStatus    ReservationStatus?
+  toStatus      ReservationStatus
+  createdAt     DateTime           @default(now()) @db.DateTime(3)
+  reservation   Reservation        @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@index([reservationId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("reservation_audit_log")
+}
+
+model PublicBookingRateLimit {
+  keyHash         String   @id @db.Char(64)
+  windowStartedAt DateTime @db.DateTime(3)
+  attemptCount    Int      @default(0)
+  updatedAt       DateTime @updatedAt @db.DateTime(3)
+
+  @@map("public_booking_rate_limits")
+}
+
+model Payment {
+  id                String                @id @default(cuid()) @db.VarChar(191)
+  reservationId     String                @unique @db.VarChar(191)
+  provider          PaymentProvider
+  method            PaymentMethod
+  status            PaymentStatus         @default(PENDING)
+  currency          String                @default("IDR") @db.VarChar(3)
+  grossAmount       BigInt
+  externalReference String?               @unique @db.VarChar(191)
+  offlineReference  String?               @db.VarChar(191)
+  recordedByUserId  String?               @db.VarChar(191)
+  paidAt            DateTime?             @db.DateTime(3)
+  expiresAt         DateTime?             @db.DateTime(3)
+  createdAt         DateTime              @default(now()) @db.DateTime(3)
+  updatedAt         DateTime              @updatedAt @db.DateTime(3)
+  reservation       Reservation           @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  attempts          PaymentAttempt[]
+  webhookEvents     PaymentWebhookEvent[]
+  refunds           Refund[]
+  auditLogs         PaymentAuditLog[]
+  folioAllocations  GuestFolioPaymentAllocation[]
+
+  @@index([status, expiresAt])
+  @@index([provider, status])
+  @@map("payments")
+}
+
+model PaymentAttempt {
+  id                String               @id @default(cuid()) @db.VarChar(191)
+  paymentId         String               @db.VarChar(191)
+  providerOrderId   String               @unique @db.VarChar(191)
+  status            PaymentAttemptStatus @default(CREATED)
+  redirectUrl       String?              @db.Text
+  expiresAt         DateTime?            @db.DateTime(3)
+  providerRequestId String?              @db.VarChar(191)
+  errorCode         String?              @db.VarChar(100)
+  createdAt         DateTime             @default(now()) @db.DateTime(3)
+  updatedAt         DateTime             @updatedAt @db.DateTime(3)
+  payment           Payment              @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId, createdAt])
+  @@index([status, expiresAt])
+  @@map("payment_attempts")
+}
+
+model PaymentWebhookEvent {
+  id                String               @id @default(cuid()) @db.VarChar(191)
+  provider          PaymentProvider
+  eventKey          String               @unique @db.VarChar(191)
+  providerOrderId   String               @db.VarChar(191)
+  statusCode        String?              @db.VarChar(16)
+  transactionStatus String?              @db.VarChar(64)
+  fraudStatus       String?              @db.VarChar(32)
+  grossAmount       BigInt?
+  signatureValid    Boolean
+  status            PaymentWebhookStatus @default(RECEIVED)
+  processingError   String?              @db.VarChar(500)
+  receivedAt        DateTime             @default(now()) @db.DateTime(3)
+  processedAt       DateTime?            @db.DateTime(3)
+  paymentId         String?              @db.VarChar(191)
+  payment           Payment?             @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([providerOrderId, receivedAt])
+  @@index([status, receivedAt])
+  @@map("payment_webhook_events")
+}
+
+model Refund {
+  id               String       @id @default(cuid()) @db.VarChar(191)
+  paymentId        String       @db.VarChar(191)
+  reservationId    String       @db.VarChar(191)
+  status           RefundStatus @default(REQUESTED)
+  amount           BigInt
+  reason           String       @db.VarChar(500)
+  externalRefundId String?      @unique @db.VarChar(191)
+  actorUserId      String       @db.VarChar(191)
+  createdAt        DateTime     @default(now()) @db.DateTime(3)
+  updatedAt        DateTime     @updatedAt @db.DateTime(3)
+  payment          Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  reservation      Reservation  @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, createdAt])
+  @@index([reservationId, createdAt])
+  @@index([status, createdAt])
+  @@map("refunds")
+}
+
+model PaymentAuditLog {
+  id          String         @id @default(cuid()) @db.VarChar(191)
+  paymentId   String         @db.VarChar(191)
+  actorUserId String?        @db.VarChar(191)
+  action      String         @db.VarChar(64)
+  fromStatus  PaymentStatus?
+  toStatus    PaymentStatus
+  detail      String?        @db.VarChar(500)
+  createdAt   DateTime       @default(now()) @db.DateTime(3)
+  payment     Payment        @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("payment_audit_log")
+}
+
+model GuestFolio {
+  id            String                      @id @default(cuid()) @db.VarChar(191)
+  reservationId String                      @unique @db.VarChar(191)
+  currency      String                      @default("IDR") @db.VarChar(3)
+  status        GuestFolioStatus            @default(OPEN)
+  openedAt      DateTime                    @default(now()) @db.DateTime(3)
+  closedAt      DateTime?
+  reservation   Reservation                 @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  charges       GuestFolioCharge[]
+  allocations   GuestFolioPaymentAllocation[]
+  auditLogs     GuestFolioAuditLog[]
+
+  @@index([status, openedAt])
+  @@map("guest_folios")
+}
+
+model GuestFolioCharge {
+  id             String                 @id @default(cuid()) @db.VarChar(191)
+  folioId        String                 @db.VarChar(191)
+  type           GuestFolioChargeType
+  description    String                 @db.VarChar(500)
+  serviceDate    DateTime               @db.Date
+  quantity       Int                    @default(1)
+  unitAmount     BigInt
+  amount         BigInt
+  status         GuestFolioChargeStatus @default(POSTED)
+  actorUserId    String?                @db.VarChar(191)
+  createdAt      DateTime               @default(now()) @db.DateTime(3)
+  folio          GuestFolio             @relation(fields: [folioId], references: [id], onDelete: Cascade)
+
+  @@index([folioId, serviceDate, status])
+  @@map("guest_folio_charges")
+}
+
+model GuestFolioPaymentAllocation {
+  id                String    @id @default(cuid()) @db.VarChar(191)
+  folioId           String    @db.VarChar(191)
+  paymentId         String    @db.VarChar(191)
+  amount            BigInt
+  allocatedAt       DateTime  @default(now()) @db.DateTime(3)
+  actorUserId       String?   @db.VarChar(191)
+  externalReference String?   @db.VarChar(191)
+  folio             GuestFolio @relation(fields: [folioId], references: [id], onDelete: Cascade)
+  payment           Payment    @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([folioId, allocatedAt])
+  @@index([paymentId])
+  @@unique([folioId, paymentId])
+  @@map("guest_folio_payment_allocations")
+}
+
+model GuestFolioAuditLog {
+  id          String   @id @default(cuid()) @db.VarChar(191)
+  folioId     String   @db.VarChar(191)
+  actorUserId String?  @db.VarChar(191)
+  action      String   @db.VarChar(64)
+  detail      String   @db.VarChar(500)
+  createdAt   DateTime @default(now()) @db.DateTime(3)
+  folio       GuestFolio @relation(fields: [folioId], references: [id], onDelete: Cascade)
+
+  @@index([folioId, createdAt])
+  @@map("guest_folio_audit_log")
+}
+
+model GuestOtpChallenge {
+  id             String          @id @default(cuid()) @db.VarChar(191)
+  reservationId  String          @db.VarChar(191)
+  emailHash      String          @db.Char(64)
+  purpose        GuestOtpPurpose
+  codeHash       String          @db.Char(64)
+  expiresAt      DateTime        @db.DateTime(3)
+  attemptCount   Int             @default(0)
+  maxAttempts    Int             @default(5)
+  usedAt         DateTime?       @db.DateTime(3)
+  invalidatedAt  DateTime?       @db.DateTime(3)
+  providerSentAt DateTime?       @db.DateTime(3)
+  createdAt      DateTime        @default(now()) @db.DateTime(3)
+  reservation    Reservation     @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@index([reservationId, emailHash, purpose, createdAt])
+  @@index([emailHash, purpose, expiresAt])
+  @@map("guest_otp_challenges")
+}
+
+model GuestAccessSession {
+  id            String      @id @default(cuid()) @db.VarChar(191)
+  reservationId String      @db.VarChar(191)
+  emailHash     String      @db.Char(64)
+  tokenHash     String      @unique @db.Char(64)
+  expiresAt     DateTime    @db.DateTime(3)
+  revokedAt     DateTime?   @db.DateTime(3)
+  createdAt     DateTime    @default(now()) @db.DateTime(3)
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@index([reservationId, expiresAt])
+  @@index([emailHash, expiresAt])
+  @@map("guest_access_sessions")
+}
+
+model GuestBookingRateLimit {
+  keyHash         String   @id @db.Char(64)
+  windowStartedAt DateTime @db.DateTime(3)
+  attemptCount    Int      @default(0)
+  updatedAt       DateTime @updatedAt @db.DateTime(3)
+
+  @@map("guest_booking_rate_limits")
+}
+
+model CancellationRequest {
+  id               String               @id @default(cuid()) @db.VarChar(191)
+  reservationId    String               @db.VarChar(191)
+  reason           String               @db.VarChar(500)
+  status           CancellationStatus   @default(PENDING_REVIEW)
+  decision         CancellationDecision @default(NOT_REVIEWED)
+  refundEligible   Boolean              @default(false)
+  requestedAt      DateTime             @default(now()) @db.DateTime(3)
+  requestedByEmail String               @db.VarChar(254)
+  decidedAt        DateTime?            @db.DateTime(3)
+  decidedByUserId  String?              @db.VarChar(191)
+  decisionNote     String?              @db.VarChar(500)
+  refundRequestId  String?              @db.VarChar(191)
+  reservation      Reservation          @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+
+  @@index([reservationId, requestedAt])
+  @@index([status, requestedAt])
+  @@index([decision, requestedAt])
+  @@map("cancellation_requests")
+}
+
+model RoomStatusHistory {
+  id                   String                  @id @default(cuid()) @db.VarChar(191)
+  roomId               String                  @db.VarChar(191)
+  actorUserId          String?                 @db.VarChar(191)
+  previousOperational  RoomOperationalStatus?
+  newOperational       RoomOperationalStatus
+  previousHousekeeping RoomHousekeepingStatus?
+  newHousekeeping      RoomHousekeepingStatus
+  previousMaintenance  MaintenanceStatus?
+  newMaintenance       MaintenanceStatus
+  action               String                  @db.VarChar(64)
+  reason               String?                 @db.VarChar(500)
+  createdAt            DateTime                @default(now()) @db.DateTime(3)
+  room                 Room                    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("room_status_history")
+}
+
+model RoomAssignmentHistory {
+  id                String               @id @default(cuid()) @db.VarChar(191)
+  reservationRoomId String               @db.VarChar(191)
+  roomId            String               @db.VarChar(191)
+  actorUserId       String?              @db.VarChar(191)
+  action            RoomAssignmentAction
+  reason            String?              @db.VarChar(500)
+  createdAt         DateTime             @default(now()) @db.DateTime(3)
+  room              Room                 @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  reservationRoom   ReservationRoom      @relation(fields: [reservationRoomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+  @@index([reservationRoomId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("room_assignment_history")
+}
+
+model StayRecord {
+  id                       String      @id @default(cuid()) @db.VarChar(191)
+  reservationId            String      @unique @db.VarChar(191)
+  checkedInAt              DateTime?   @db.DateTime(3)
+  checkedInByUserId        String?     @db.VarChar(191)
+  earlyCheckInApprovedById String?     @db.VarChar(191)
+  earlyCheckInReason       String?     @db.VarChar(500)
+  checkedOutAt             DateTime?   @db.DateTime(3)
+  checkedOutByUserId       String?     @db.VarChar(191)
+  lateCheckOutApprovedById String?     @db.VarChar(191)
+  lateCheckOutReason       String?     @db.VarChar(500)
+  createdAt                DateTime    @default(now()) @db.DateTime(3)
+  updatedAt                DateTime    @updatedAt @db.DateTime(3)
+  reservation              Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@index([checkedInAt])
+  @@index([checkedOutAt])
+  @@map("stay_records")
+}
+
+model HousekeepingTask {
+  id               String                    @id @default(cuid()) @db.VarChar(191)
+  roomId           String                    @db.VarChar(191)
+  reservationId    String?                   @db.VarChar(191)
+  status           HousekeepingTaskStatus    @default(DIRTY)
+  priority         MaintenancePriority       @default(MEDIUM)
+  assignedToUserId String?                   @db.VarChar(191)
+  notes            String?                   @db.VarChar(500)
+  createdAt        DateTime                  @default(now()) @db.DateTime(3)
+  updatedAt        DateTime                  @updatedAt @db.DateTime(3)
+  completedAt      DateTime?                 @db.DateTime(3)
+  room             Room                      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  history          HousekeepingTaskHistory[]
+
+  @@index([roomId, status])
+  @@index([status, priority, createdAt])
+  @@map("housekeeping_tasks")
+}
+
+model HousekeepingTaskHistory {
+  id             String                 @id @default(cuid()) @db.VarChar(191)
+  taskId         String                 @db.VarChar(191)
+  actorUserId    String                 @db.VarChar(191)
+  previousStatus HousekeepingTaskStatus
+  newStatus      HousekeepingTaskStatus
+  note           String?                @db.VarChar(500)
+  createdAt      DateTime               @default(now()) @db.DateTime(3)
+  task           HousekeepingTask       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("housekeeping_task_history")
+}
+
+model MaintenanceReport {
+  id               String               @id @default(cuid()) @db.VarChar(191)
+  roomId           String               @db.VarChar(191)
+  category         String               @db.VarChar(32)
+  description      String               @db.VarChar(500)
+  priority         MaintenancePriority
+  status           MaintenanceStatus    @default(REPORTED)
+  reportedByUserId String               @db.VarChar(191)
+  assignedToUserId String?              @db.VarChar(191)
+  resolutionNote   String?              @db.VarChar(500)
+  resolvedAt       DateTime?            @db.DateTime(3)
+  createdAt        DateTime             @default(now()) @db.DateTime(3)
+  updatedAt        DateTime             @updatedAt @db.DateTime(3)
+  room             Room                 @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  history          MaintenanceHistory[]
+
+  @@index([roomId, status])
+  @@index([status, priority, createdAt])
+  @@map("maintenance_reports")
+}
+
+model MaintenanceHistory {
+  id             String            @id @default(cuid()) @db.VarChar(191)
+  reportId       String            @db.VarChar(191)
+  actorUserId    String            @db.VarChar(191)
+  previousStatus MaintenanceStatus
+  newStatus      MaintenanceStatus
+  note           String?           @db.VarChar(500)
+  createdAt      DateTime          @default(now()) @db.DateTime(3)
+  report         MaintenanceReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("maintenance_history")
+}
