@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.next
+node_modules
+coverage
+.next-auth-audit
+audit-evidence
