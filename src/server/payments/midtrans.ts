@@ -41,7 +41,12 @@ export interface MidtransSnapResponse {
 export function verifyMidtransSignature(
   notification: MidtransNotification,
 ): boolean {
-  const { MIDTRANS_SERVER_KEY } = getMidtransEnv();
+  let MIDTRANS_SERVER_KEY: string;
+  try {
+    ({ MIDTRANS_SERVER_KEY } = getMidtransEnv());
+  } catch {
+    return false;
+  }
   const orderId = notification.order_id ?? "";
   const statusCode = notification.status_code ?? "";
   const grossAmount = notification.gross_amount ?? "";

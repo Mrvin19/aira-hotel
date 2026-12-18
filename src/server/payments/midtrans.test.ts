@@ -39,6 +39,20 @@ describe("Midtrans notification verification", () => {
     ).toBe(false);
   });
 
+  it("fails closed when the Midtrans server key is not configured", () => {
+    vi.stubEnv("MIDTRANS_SERVER_KEY", "");
+
+    expect(
+      verifyMidtransSignature({
+        order_id: "AIRA-TEST1234-abcd",
+        status_code: "200",
+        gross_amount: "550000",
+        transaction_status: "settlement",
+        signature_key: "0".repeat(128),
+      }),
+    ).toBe(false);
+  });
+
   it("uses the sandbox Snap endpoint while production is disabled", () => {
     expect(midtransSnapApiUrl()).toBe(
       "https://app.sandbox.midtrans.com/snap/v1/transactions",
